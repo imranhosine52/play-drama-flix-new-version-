@@ -29,15 +29,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.VipCrownVectorIcon
 import com.example.ui.theme.*
+import com.example.ui.viewmodel.VipUiState
 
 @Composable
 fun ProfileScreen(
+    vipUiState: VipUiState,
     onNavigateToVip: () -> Unit,
     onNavigateToWatchlist: () -> Unit,
     onCheckUpdate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val profile = vipUiState.userProfile
+    val isVip = vipUiState.isVip || profile?.isVip == true
+    val userName = profile?.displayName?.ifBlank { "PlayDramaFlix Fan" } ?: "PlayDramaFlix Fan"
+    val userEmail = profile?.email ?: "support@playdramaflix.com"
 
     Column(
         modifier = modifier
@@ -67,6 +73,7 @@ fun ProfileScreen(
                 .background(SurfaceDark)
                 .border(1.dp, BorderDark, RoundedCornerShape(20.dp))
                 .padding(16.dp)
+                .testTag("profile_avatar_card")
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -79,13 +86,14 @@ fun ProfileScreen(
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
-                                listOf(TealAccent, GoldVip)
+                                if (isVip) listOf(GoldVip, Color(0xFFFF9500))
+                                else listOf(TealAccent, Color(0xFF00796B))
                             )
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "DF",
+                        text = userName.take(2).uppercase(),
                         color = BackgroundDark,
                         fontWeight = FontWeight.Black,
                         fontSize = 22.sp
@@ -98,7 +106,7 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "DramaFlix Fan",
+                            text = userName,
                             color = TextPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
@@ -106,29 +114,35 @@ fun ProfileScreen(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(GoldVip.copy(alpha = 0.2f))
+                                .background(if (isVip) GoldVip.copy(alpha = 0.25f) else SurfaceVariantDark)
+                                .border(
+                                    width = 0.8.dp,
+                                    color = if (isVip) GoldVip else BorderDark,
+                                    shape = RoundedCornerShape(6.dp)
+                                )
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "VIP FREE",
-                                color = GoldVip,
+                                text = if (isVip) "VIP PRO" else "FREE TIER",
+                                color = if (isVip) GoldVip else TextSecondary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
                     Text(
-                        text = "Enjoy Asian Dramas & Anime Dubbed in Bangla",
-                        color = TextSecondary,
-                        fontSize = 12.sp
+                        text = if (isVip) "VIP Active • ${vipUiState.daysRemaining} days remaining" else userEmail,
+                        color = if (isVip) Color(0xFF00E676) else TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (isVip) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        // Quick VIP Upgrade Banner
+        // VIP Upgrade / Management Banner
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -136,7 +150,8 @@ fun ProfileScreen(
                 .clip(RoundedCornerShape(16.dp))
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color(0xFF2A2000), Color(0xFF1E1700))
+                        if (isVip) listOf(Color(0xFF2A2000), Color(0xFF1E1700))
+                        else listOf(Color(0xFF251C00), Color(0xFF161922))
                     )
                 )
                 .border(1.2.dp, GoldVip.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
@@ -158,15 +173,15 @@ fun ProfileScreen(
                     }
                     Column {
                         Text(
-                            text = "Join PlayDramaFlix VIP",
+                            text = if (isVip) "Manage VIP Subscription" else "Upgrade to VIP Membership",
                             color = GoldVip,
-                            fontSize = 14.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Ad-free, 1080p, and unlimited episodes",
-                            color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 11.sp
+                            text = if (isVip) "Plan: ${vipUiState.planName ?: "All-Access"} • Tap to extend" else "100% Ad-free, 1080p Full HD & all episodes",
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.5.sp
                         )
                     }
                 }
@@ -213,8 +228,8 @@ fun ProfileScreen(
             // Telegram / Community Channel
             ProfileOptionRow(
                 icon = Icons.Filled.Send,
-                title = "Join Telegram Drama Group",
-                subtitle = "Request dramas, report issues & get updates",
+                title = "Join Telegram Drama Community",
+                subtitle = "Request dramas, report issues & get latest episode alerts",
                 onClick = {
                     openExternalLink(context, "https://t.me/playdramaflix")
                 }

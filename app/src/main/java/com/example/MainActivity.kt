@@ -75,6 +75,7 @@ fun MainAppContent(
 
     val homeUiState by viewModel.homeUiState.collectAsStateWithLifecycle()
     val playerUiState by viewModel.playerUiState.collectAsStateWithLifecycle()
+    val vipUiState by viewModel.vipUiState.collectAsStateWithLifecycle()
     val searchUiState by viewModel.searchUiState.collectAsStateWithLifecycle()
     val watchlistUiState by viewModel.watchlistUiState.collectAsStateWithLifecycle()
     val updateUiState by viewModel.updateUiState.collectAsStateWithLifecycle()
@@ -182,7 +183,30 @@ fun MainAppContent(
 
                         BottomNavTab.VIP -> {
                             VipScreen(
-                                plans = homeUiState.vipPlans,
+                                uiState = vipUiState,
+                                onSelectPlan = { plan ->
+                                    viewModel.selectVipPlan(plan)
+                                },
+                                onSubmitPayment = { planId, planName, amount, gateway, senderNumber, trxId, notes, onComplete ->
+                                    viewModel.submitSubscriptionPayment(
+                                        planId = planId,
+                                        planName = planName,
+                                        amount = amount,
+                                        paymentMethod = gateway,
+                                        senderNumber = senderNumber,
+                                        trxId = trxId,
+                                        notes = notes,
+                                        onComplete = onComplete
+                                    )
+                                },
+                                onRefreshStatus = {
+                                    viewModel.refreshVipStatusAndProfile()
+                                    viewModel.loadVipSubscriptionPlans()
+                                    Toast.makeText(context, "Refreshing VIP status & pricing...", Toast.LENGTH_SHORT).show()
+                                },
+                                onResetSubmissionState = {
+                                    viewModel.resetSubmissionState()
+                                },
                                 onBack = null
                             )
                         }
@@ -199,6 +223,7 @@ fun MainAppContent(
 
                         BottomNavTab.PROFILE -> {
                             ProfileScreen(
+                                vipUiState = vipUiState,
                                 onNavigateToVip = {
                                     selectedTab = BottomNavTab.VIP
                                 },

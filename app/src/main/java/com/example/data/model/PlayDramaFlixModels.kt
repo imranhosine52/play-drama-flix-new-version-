@@ -498,12 +498,52 @@ data class SubscriptionSubmitRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class InvoiceItemDto(
+    @Json(name = "id") val rawId: Any? = null,
+    @Json(name = "invoice_id") val invoiceId: String? = null,
+    @Json(name = "submission_id") val submissionId: String? = null,
+    @Json(name = "plan_id") val rawPlanId: Any? = null,
+    @Json(name = "plan_name") val rawPlanName: String? = null,
+    @Json(name = "amount") val rawAmount: Any? = null,
+    @Json(name = "price") val rawPrice: Any? = null,
+    @Json(name = "payment_method") val rawPaymentMethod: String? = null,
+    @Json(name = "gateway") val gateway: String? = null,
+    @Json(name = "sender_number") val senderNumber: String? = null,
+    @Json(name = "trx_id") val rawTrxId: String? = null,
+    @Json(name = "transaction_id") val transactionId: String? = null,
+    @Json(name = "status") val rawStatus: String? = "pending",
+    @Json(name = "created_at") val createdAt: String? = null,
+    @Json(name = "date") val date: String? = null
+) {
+    val id: String get() = rawId?.toString() ?: invoiceId ?: submissionId ?: "INV-${(1000..9999).random()}"
+    val planName: String get() = rawPlanName?.takeIf { it.isNotBlank() } ?: "VIP Membership Pass"
+    val paymentMethod: String get() = rawPaymentMethod ?: gateway ?: "bKash"
+    val trxId: String get() = (rawTrxId ?: transactionId ?: "N/A").trim()
+    val status: String get() = (rawStatus ?: "pending").lowercase()
+    val displayDate: String get() = date ?: createdAt ?: "Recent"
+    val displayAmount: String get() {
+        val amt = rawAmount ?: rawPrice ?: 99
+        return when (amt) {
+            is Number -> "৳ ${amt.toInt()}"
+            is String -> if (amt.startsWith("৳") || amt.startsWith("$")) amt else "৳ $amt"
+            else -> "৳ 99"
+        }
+    }
+}
+
+@JsonClass(generateAdapter = true)
 data class SubscriptionSubmitResponse(
     @Json(name = "success") val success: Boolean = true,
     @Json(name = "message") val message: String = "Payment submitted successfully. It will be verified shortly.",
     @Json(name = "submission_id") val submissionId: String? = null,
-    @Json(name = "status") val status: String = "pending"
-)
+    @Json(name = "invoice_id") val invoiceId: String? = null,
+    @Json(name = "status") val status: String = "pending",
+    @Json(name = "invoice") val invoice: InvoiceItemDto? = null,
+    @Json(name = "data") val data: InvoiceItemDto? = null
+) {
+    val effectiveInvoiceId: String
+        get() = submissionId ?: invoiceId ?: invoice?.id ?: data?.id ?: "SUB-${(10000..99999).random()}"
+}
 
 @JsonClass(generateAdapter = true)
 data class PendingSubscriptionRequestModel(
@@ -522,12 +562,35 @@ data class PendingSubscriptionRequestModel(
 @JsonClass(generateAdapter = true)
 data class SubscriptionStatusResponse(
     @Json(name = "success") val success: Boolean = true,
-    @Json(name = "is_vip") val isVip: Boolean = false,
+    @Json(name = "status") val status: String? = "inactive",
+    @Json(name = "is_vip") val rawIsVip: Boolean? = null,
+    @Json(name = "vip") val rawVip: Boolean? = null,
+    @Json(name = "is_active_vip") val rawIsActiveVip: Boolean? = null,
     @Json(name = "plan_name") val planName: String? = null,
-    @Json(name = "expires_at") val expiresAt: String? = null,
-    @Json(name = "days_left") val daysLeft: Int? = 0,
-    @Json(name = "status") val status: String? = "inactive"
-)
+    @Json(name = "plan_expires_at") val planExpiresAt: String? = null,
+    @Json(name = "expires_at") val rawExpiresAt: String? = null,
+    @Json(name = "days_remaining") val rawDaysRemaining: Int? = null,
+    @Json(name = "days_left") val rawDaysLeft: Int? = null,
+    @Json(name = "invoices") val invoices: List<InvoiceItemDto> = emptyList(),
+    @Json(name = "history") val history: List<InvoiceItemDto> = emptyList(),
+    @Json(name = "invoice_history") val invoiceHistory: List<InvoiceItemDto> = emptyList(),
+    @Json(name = "message") val message: String? = null
+) {
+    val isVip: Boolean
+        get() = rawIsVip == true || rawVip == true || rawIsActiveVip == true || status.equals("active", ignoreCase = true)
+
+    val expiresAt: String?
+        get() = planExpiresAt ?: rawExpiresAt
+
+    val daysRemaining: Int
+        get() = rawDaysRemaining ?: rawDaysLeft ?: if (isVip) 30 else 0
+
+    val daysLeft: Int?
+        get() = daysRemaining
+
+    val allInvoices: List<InvoiceItemDto>
+        get() = invoices.ifEmpty { history }.ifEmpty { invoiceHistory }
+}
 
 // ======================= POST ENGAGEMENT & INTERACTION MODELS =======================
 @JsonClass(generateAdapter = true)
@@ -763,19 +826,28 @@ data class AuthResponse(
 @JsonClass(generateAdapter = true)
 data class UserProfileDto(
     @Json(name = "id") val rawId: Any? = null,
+    @Json(name = "user_id") val rawUserId: Any? = null,
     @Json(name = "name") val name: String? = null,
+    @Json(name = "user_name") val userName: String? = null,
     @Json(name = "email") val email: String? = null,
     @Json(name = "phone") val phone: String? = null,
     @Json(name = "avatar") val avatar: String? = null,
+    @Json(name = "avatar_url") val avatarUrl: String? = null,
+    @Json(name = "profile_image") val profileImage: String? = null,
     @Json(name = "is_vip") val isVip: Boolean = false,
     @Json(name = "plan_name") val planName: String? = null,
     @Json(name = "vip_expiry") val vipExpiry: String? = null,
+    @Json(name = "plan_expires_at") val planExpiresAt: String? = null,
     @Json(name = "vip_days_left") val vipDaysLeft: Int? = 0,
+    @Json(name = "days_remaining") val daysRemaining: Int? = null,
     @Json(name = "created_at") val createdAt: String? = null
 ) {
-    val id: String get() = rawId?.toString() ?: ""
-    val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: email?.substringBefore("@") ?: phone ?: "PlayDramaFlix User"
+    val id: String get() = rawId?.toString() ?: rawUserId?.toString() ?: ""
+    val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: userName?.takeIf { it.isNotBlank() } ?: email?.substringBefore("@") ?: phone ?: "PlayDramaFlix User"
     val displayContact: String get() = email ?: phone ?: "Signed in via account"
+    val effectiveAvatar: String? get() = avatarUrl ?: profileImage ?: avatar
+    val effectiveDaysLeft: Int get() = daysRemaining ?: vipDaysLeft ?: 0
+    val effectiveExpiry: String? get() = planExpiresAt ?: vipExpiry
 }
 
 @JsonClass(generateAdapter = true)

@@ -47,7 +47,29 @@ data class PlayerUiState(
     val comments: List<DramaApiComment> = emptyList(),
     val isCommentsLoading: Boolean = false,
     val isPostingComment: Boolean = false,
-    val recommendations: List<ContentItemDto> = emptyList()
+    val recommendations: List<ContentItemDto> = emptyList(),
+    val isVip: Boolean = false,
+    val freeEpisodesCount: Int = 1,
+    val showVipUpgradeModal: Boolean = false,
+    val lockedEpisodeTarget: EpisodeDto? = null
+)
+
+data class VipUiState(
+    val isLoading: Boolean = false,
+    val isVip: Boolean = false,
+    val planName: String? = null,
+    val expiresAt: String? = null,
+    val daysRemaining: Int = 0,
+    val plans: List<SubscriptionPlanDto> = emptyList(),
+    val paymentGateways: List<GatewayItemDto> = emptyList(),
+    val invoiceHistory: List<InvoiceItemDto> = emptyList(),
+    val isSubmitting: Boolean = false,
+    val submissionSuccess: Boolean = false,
+    val submissionMessage: String? = null,
+    val lastSubmittedInvoiceId: String? = null,
+    val selectedPlan: SubscriptionPlanDto? = null,
+    val userProfile: UserProfileDto? = null,
+    val errorMessage: String? = null
 )
 
 data class SearchUiState(
@@ -78,6 +100,9 @@ class DramaFlixViewModel(
     private val _playerUiState = MutableStateFlow(PlayerUiState())
     val playerUiState: StateFlow<PlayerUiState> = _playerUiState.asStateFlow()
 
+    private val _vipUiState = MutableStateFlow(VipUiState(isLoading = true))
+    val vipUiState: StateFlow<VipUiState> = _vipUiState.asStateFlow()
+
     private val _searchUiState = MutableStateFlow(SearchUiState())
     val searchUiState: StateFlow<SearchUiState> = _searchUiState.asStateFlow()
 
@@ -89,8 +114,171 @@ class DramaFlixViewModel(
 
     init {
         loadHomeContent()
+        loadVipSubscriptionPlans()
+        refreshVipStatusAndProfile()
         observeWatchlist()
         checkAppVersion()
+    }
+
+    fun refreshVipStatusAndProfile() {
+        viewModelScope.launch {
+            val userId = repository.getSavedUserId()
+            val statusResult = repository.getSubscriptionStatus(userId)
+            val profileResult = if (userId.isNotBlank()) repository.getUserProfile(userId) else null
+
+            val status = statusResult.getOrNull()
+            val userProfile = profileResult?.getOrNull()?.user ?: repository.getSavedUserProfile()
+
+            val isVip = status?.isVip == true || repository.isUserVip() || userProfile?.isVip == true
+            val planName = status?.planName ?: userProfile?.planName ?: if (isVip) "VIP Pass" else null
+            val expiresAt = status?.expiresAt ?: userProfile?.effectiveExpiry
+            val daysRemaining = status?.daysRemaining ?: userProfile?.effectiveDaysLeft ?: if (isVip) 30 else 0
+            val invoices = status?.allInvoices ?: emptyList()
+
+            _vipUiState.update { current ->
+                current.copy(
+                    isVip = isVip,
+                    planName = planName,
+                    expiresAt = expiresAt,
+                    daysRemaining = daysRemaining,
+                    invoiceHistory = invoices,
+                    userProfile = userProfile
+                )
+            }
+
+            // Sync with Player state
+            _playerUiState.update { current ->
+                current.copy(isVip = isVip)
+            }
+        }
+    }
+
+    fun loadVipSubscriptionPlans() {
+        viewModelScope.launch {
+            _vipUiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val plansResult = repository.getSubscriptionPlans()
+            val fallbackPlans = repository.getFallbackSubscriptionPlans()
+            val response = plansResult.getOrDefault(fallbackPlans)
+
+            val activePlans = if (response.plans.isNotEmpty()) response.plans else fallbackPlans.plans
+            val gateways = if (response.paymentGateways.isNotEmpty()) response.paymentGateways else fallbackPlans.paymentGateways
+            val freeCount = response.freeEpisodesCount ?: 1
+
+            _vipUiState.update { current ->
+                current.copy(
+                    isLoading = false,
+                    plans = activePlans,
+                    paymentGateways = gateways,
+                    selectedPlan = current.selectedPlan ?: activePlans.firstOrNull { it.isPopular } ?: activePlans.firstOrNull()
+                )
+            }
+
+            _playerUiState.update { current ->
+                current.copy(freeEpisodesCount = freeCount)
+            }
+        }
+    }
+
+    fun selectVipPlan(plan: SubscriptionPlanDto) {
+        _vipUiState.update { it.copy(selectedPlan = plan) }
+    }
+
+    fun submitSubscriptionPayment(
+        planId: Any,
+        planName: String,
+        amount: Double,
+        paymentMethod: String,
+        senderNumber: String,
+        trxId: String,
+        notes: String? = null,
+        onComplete: (Boolean, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            _vipUiState.update { it.copy(isSubmitting = true, submissionMessage = null) }
+
+            val savedUid = repository.getSavedUserId().ifBlank { "USER-${(100000..999999).random()}" }
+            val userProfile = repository.getSavedUserProfile()
+
+            val request = SubscriptionSubmitRequest(
+                userId = savedUid,
+                planId = planId,
+                paymentMethod = paymentMethod,
+                senderNumber = senderNumber.trim(),
+                trxId = trxId.trim(),
+                amount = amount,
+                planName = planName,
+                userName = userProfile?.displayName ?: "PlayDramaFlix Fan",
+                userEmail = userProfile?.email,
+                userPhone = senderNumber.trim(),
+                notes = notes
+            )
+
+            // Save local pending record
+            val pendingModel = PendingSubscriptionRequestModel(
+                userId = savedUid,
+                submissionId = "SUB-${(10000..99999).random()}",
+                planId = planId.toString(),
+                planName = planName,
+                amount = amount,
+                paymentMethod = paymentMethod,
+                senderNumber = senderNumber.trim(),
+                transactionId = trxId.trim(),
+                timestamp = System.currentTimeMillis(),
+                status = "pending"
+            )
+            repository.savePendingSubscriptionRequest(pendingModel)
+
+            val result = repository.submitSubscription(request)
+            _vipUiState.update { it.copy(isSubmitting = false) }
+
+            if (result.isSuccess) {
+                val response = result.getOrNull()
+                val invoiceId = response?.effectiveInvoiceId ?: pendingModel.submissionId
+                val msg = response?.message ?: "Payment submitted successfully! Admin will verify and activate your VIP access."
+
+                // Construct new invoice item for local invoice history list
+                val newInvoice = InvoiceItemDto(
+                    rawId = invoiceId,
+                    submissionId = invoiceId,
+                    rawPlanName = planName,
+                    rawAmount = amount,
+                    rawPaymentMethod = paymentMethod,
+                    senderNumber = senderNumber.trim(),
+                    rawTrxId = trxId.trim(),
+                    rawStatus = "pending",
+                    createdAt = "Just now"
+                )
+
+                _vipUiState.update { current ->
+                    current.copy(
+                        submissionSuccess = true,
+                        submissionMessage = msg,
+                        lastSubmittedInvoiceId = invoiceId,
+                        invoiceHistory = listOf(newInvoice) + current.invoiceHistory.filter { it.id != invoiceId }
+                    )
+                }
+
+                // Trigger background VIP status re-check
+                refreshVipStatusAndProfile()
+                onComplete(true, msg)
+            } else {
+                val err = result.exceptionOrNull()?.message ?: "Submission failed. Please check your network and try again."
+                _vipUiState.update { it.copy(submissionSuccess = false, submissionMessage = err) }
+                onComplete(false, err)
+            }
+        }
+    }
+
+    fun resetSubmissionState() {
+        _vipUiState.update { it.copy(submissionSuccess = false, submissionMessage = null, lastSubmittedInvoiceId = null) }
+    }
+
+    fun showVipUpgradeModal(targetEpisode: EpisodeDto? = null) {
+        _playerUiState.update { it.copy(showVipUpgradeModal = true, lockedEpisodeTarget = targetEpisode) }
+    }
+
+    fun dismissVipUpgradeModal() {
+        _playerUiState.update { it.copy(showVipUpgradeModal = false, lockedEpisodeTarget = null) }
     }
 
     fun loadHomeContent() {
@@ -187,8 +375,23 @@ class DramaFlixViewModel(
             if (detailsResult.isSuccess) {
                 val detail = detailsResult.getOrNull()
                 val contentItem = detail?.content ?: fallbackContent
-                val eps = detail?.episodes ?: emptyList()
+                val rawEps = detail?.episodes ?: emptyList()
                 val srvs = detail?.servers ?: emptyList()
+
+                val isUserVip = repository.isUserVip() || _vipUiState.value.isVip
+                val freeLimit = _playerUiState.value.freeEpisodesCount.coerceAtLeast(1)
+
+                // If user is VIP, all episodes unlocked. Otherwise, lock episodes beyond free limit
+                val eps = rawEps.mapIndexed { index, ep ->
+                    if (isUserVip) {
+                        ep.copy(isLocked = false)
+                    } else if (index < freeLimit) {
+                        ep.copy(isLocked = false)
+                    } else {
+                        ep.copy(isLocked = true)
+                    }
+                }
+
                 val initialEp = eps.firstOrNull()
                 val initialSrv = srvs.firstOrNull()
 
@@ -203,6 +406,7 @@ class DramaFlixViewModel(
                         currentEpisode = initialEp,
                         servers = srvs,
                         selectedServer = initialSrv,
+                        isVip = isUserVip,
                         likesCount = stats?.likesCount ?: 120,
                         isLiked = stats?.isLiked ?: false,
                         viewsCount = stats?.viewsCount ?: 1500L,
@@ -210,9 +414,26 @@ class DramaFlixViewModel(
                     )
                 }
 
-                // Record view
-                contentItem?.let {
-                    repository.recordOrganicView(it.slug, it.viewsCount)
+                // Fetch live server interaction status (Likes, Views, Comments count, Is Liked)
+                contentItem?.let { item ->
+                    val statusResult = repository.fetchInteractionStatus(item.id, initialEp?.episodeId)
+                    if (statusResult.isSuccess) {
+                        val status = statusResult.getOrNull()
+                        if (status != null) {
+                            _playerUiState.update { current ->
+                                current.copy(
+                                    likesCount = status.effectiveLikes.toInt(),
+                                    isLiked = status.effectiveIsLiked,
+                                    viewsCount = status.effectiveViews
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Record initial video view once
+                contentItem?.let { item ->
+                    repository.recordVideoInteractionView(item.id)
                 }
 
                 refreshComments()
@@ -263,13 +484,43 @@ class DramaFlixViewModel(
 
     fun toggleLikeDrama() {
         val content = _playerUiState.value.content ?: return
+        val currentLiked = _playerUiState.value.isLiked
+        val currentLikesCount = _playerUiState.value.likesCount
+        val newLiked = !currentLiked
+        val optimisticCount = if (newLiked) currentLikesCount + 1 else maxOf(0, currentLikesCount - 1)
+
+        // Optimistic UI state update immediately
+        _playerUiState.update {
+            it.copy(
+                isLiked = newLiked,
+                likesCount = optimisticCount
+            )
+        }
+
         viewModelScope.launch {
-            val updated = repository.toggleOrganicLike(content.slug, _playerUiState.value.likesCount)
-            _playerUiState.update {
-                it.copy(
-                    isLiked = updated.isLiked,
-                    likesCount = updated.likesCount
-                )
+            val serverResult = repository.toggleInteractionLike(
+                contentId = content.id,
+                episodeId = _playerUiState.value.currentEpisode?.episodeId
+            )
+            if (serverResult.isSuccess) {
+                val resp = serverResult.getOrNull()
+                if (resp != null) {
+                    _playerUiState.update {
+                        it.copy(
+                            isLiked = resp.isLiked ?: newLiked,
+                            likesCount = resp.totalLikes?.toInt() ?: resp.likes?.toInt() ?: optimisticCount
+                        )
+                    }
+                }
+            } else {
+                // Fallback to organic local tracker
+                val updated = repository.toggleOrganicLike(content.slug, currentLikesCount)
+                _playerUiState.update {
+                    it.copy(
+                        isLiked = updated.isLiked,
+                        likesCount = updated.likesCount
+                    )
+                }
             }
         }
     }

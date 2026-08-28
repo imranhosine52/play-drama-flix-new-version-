@@ -231,15 +231,51 @@ class PlayDramaFlixRepository(
         return getSavedUserId().isNotBlank()
     }
 
-    fun saveUserSession(userId: String, token: String? = null, isVip: Boolean = false, user: UserProfileDto? = null) {
+    fun isUserVip(): Boolean {
+        return authPrefs.getBoolean("is_vip", false)
+    }
+
+    fun getSavedUserProfile(): UserProfileDto? {
+        val id = getSavedUserId()
+        if (id.isBlank()) return null
+        return UserProfileDto(
+            rawId = id,
+            name = authPrefs.getString("user_name", "DramaFlix Fan"),
+            email = authPrefs.getString("user_email", null),
+            phone = authPrefs.getString("user_phone", null),
+            avatar = authPrefs.getString("user_avatar", null),
+            isVip = authPrefs.getBoolean("is_vip", false),
+            planName = authPrefs.getString("vip_plan_name", null),
+            vipExpiry = authPrefs.getString("vip_expiry", null),
+            vipDaysLeft = authPrefs.getInt("vip_days_left", 0)
+        )
+    }
+
+    fun saveUserSession(
+        userId: String,
+        token: String? = null,
+        isVip: Boolean = false,
+        user: UserProfileDto? = null,
+        planName: String? = null,
+        expiry: String? = null,
+        daysLeft: Int? = null
+    ) {
         authPrefs.edit().apply {
             putString("user_id", userId)
             if (token != null) putString("auth_token", token)
             putBoolean("is_vip", isVip)
-            if (user?.name != null) putString("user_name", user.name)
+            val name = user?.displayName ?: user?.name
+            if (name != null) putString("user_name", name)
             if (user?.email != null) putString("user_email", user.email)
             if (user?.phone != null) putString("user_phone", user.phone)
-            if (user?.avatar != null) putString("user_avatar", user.avatar)
+            val avatar = user?.effectiveAvatar ?: user?.avatar
+            if (avatar != null) putString("user_avatar", avatar)
+            val effectivePlan = planName ?: user?.planName
+            if (effectivePlan != null) putString("vip_plan_name", effectivePlan)
+            val effectiveExp = expiry ?: user?.effectiveExpiry
+            if (effectiveExp != null) putString("vip_expiry", effectiveExp)
+            val effectiveDays = daysLeft ?: user?.effectiveDaysLeft
+            if (effectiveDays != null) putInt("vip_days_left", effectiveDays)
             apply()
         }
     }
@@ -323,19 +359,6 @@ class PlayDramaFlixRepository(
         val userKey = userId?.takeIf { it.isNotBlank() } ?: getSavedUserId()
         if (userKey.isBlank()) return false
         return subRequestPrefs.getBoolean("has_pending_$userKey", false)
-    }
-
-    fun getSavedUserProfile(): UserProfileDto? {
-        val userId = getSavedUserId()
-        if (userId.isBlank()) return null
-        return UserProfileDto(
-            rawId = userId,
-            name = authPrefs.getString("user_name", null),
-            email = authPrefs.getString("user_email", null),
-            phone = authPrefs.getString("user_phone", null),
-            avatar = authPrefs.getString("user_avatar", null),
-            isVip = authPrefs.getBoolean("is_vip", false)
-        )
     }
 
     suspend fun registerUser(name: String, emailOrPhone: String, password: String): Result<AuthResponse> = withContext(Dispatchers.IO) {
@@ -569,27 +592,49 @@ class PlayDramaFlixRepository(
                 val status = response.body()!!
                 if (status.isVip || status.status.equals("active", ignoreCase = true)) {
                     clearPendingSubscriptionRequest(targetUserId)
-                    saveUserSession(targetUserId, isVip = true)
+                    saveUserSession(
+                        userId = targetUserId,
+                        isVip = true,
+                        planName = status.planName,
+                        expiry = status.expiresAt,
+                        daysLeft = status.daysRemaining
+                    )
+                } else {
+                    saveUserSession(
+                        userId = targetUserId,
+                        isVip = false,
+                        planName = null,
+                        expiry = null,
+                        daysLeft = 0
+                    )
                 }
                 Result.success(status)
             } else {
+                val isVipCached = isUserVip()
+                val profile = getSavedUserProfile()
                 Result.success(
                     SubscriptionStatusResponse(
                         success = true,
-                        isVip = false,
-                        planName = null,
-                        status = "inactive"
+                        rawIsVip = isVipCached,
+                        planName = profile?.planName,
+                        planExpiresAt = profile?.vipExpiry,
+                        rawDaysRemaining = profile?.vipDaysLeft,
+                        status = if (isVipCached) "active" else "inactive"
                     )
                 )
             }
         } catch (e: Exception) {
             Log.w("PlayDramaFlixRepo", "Subscription status error: ${e.message}")
+            val isVipCached = isUserVip()
+            val profile = getSavedUserProfile()
             Result.success(
                 SubscriptionStatusResponse(
                     success = true,
-                    isVip = false,
-                    planName = null,
-                    status = "inactive"
+                    rawIsVip = isVipCached,
+                    planName = profile?.planName,
+                    planExpiresAt = profile?.vipExpiry,
+                    rawDaysRemaining = profile?.vipDaysLeft,
+                    status = if (isVipCached) "active" else "inactive"
                 )
             )
         }

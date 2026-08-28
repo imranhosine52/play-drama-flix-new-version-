@@ -292,100 +292,158 @@ fun PlayerScreen(
                                         )
                                     }
                                 }
+                                // Total Views Pill
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF131D2D))
+                                        .border(0.8.dp, Color(0xFF1E2D44), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Visibility,
+                                            contentDescription = "Views",
+                                            tint = Color(0xFF00E5FF),
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = formatViewCount(if (uiState.viewsCount > 0) uiState.viewsCount else content.viewsCount),
+                                            color = Color(0xFFE2E8F0),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
-                    // Action Buttons Row: Watchlist, Like, Comments, AI Gemini Summary
+                    // Action Buttons Row: Like, Share, Comments, Watchlist, AI Recap
                     item {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF111827))
+                                .border(0.8.dp, Color(0xFF1F2937), RoundedCornerShape(12.dp))
+                                .padding(vertical = 6.dp, horizontal = 4.dp),
                             horizontalArrangement = Arrangement.SpaceAround,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Watchlist Toggle
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clickable { onToggleWatchlist() }
-                                    .padding(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (uiState.isInWatchlist) Icons.Default.BookmarkAdded else Icons.Outlined.BookmarkBorder,
-                                    contentDescription = "Watchlist",
-                                    tint = if (uiState.isInWatchlist) GoldVip else TextSecondary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = if (uiState.isInWatchlist) "Saved" else "Watchlist",
-                                    color = if (uiState.isInWatchlist) GoldVip else TextSecondary,
-                                    fontSize = 11.sp
-                                )
-                            }
-
-                            // Like Button
+                            // 👍 Like Pill
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .clickable { onLikeToggle() }
-                                    .padding(8.dp)
+                                    .padding(vertical = 4.dp, horizontal = 8.dp)
+                                    .testTag("like_action_pill")
                             ) {
                                 Icon(
-                                    imageVector = if (uiState.isLiked) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
+                                    imageVector = if (uiState.isLiked) Icons.Default.ThumbUp else Icons.Outlined.ThumbUp,
                                     contentDescription = "Like",
-                                    tint = if (uiState.isLiked) Color.Red else TextSecondary,
-                                    modifier = Modifier.size(24.dp)
+                                    tint = if (uiState.isLiked) Color(0xFF00E5FF) else TextSecondary,
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = "${uiState.likesCount}",
-                                    color = if (uiState.isLiked) Color.Red else TextSecondary,
-                                    fontSize = 11.sp
+                                    text = if (uiState.likesCount > 0) "${uiState.likesCount}" else "Like",
+                                    color = if (uiState.isLiked) Color(0xFF00E5FF) else TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (uiState.isLiked) FontWeight.Bold else FontWeight.Normal
                                 )
                             }
 
-                            // Comments Trigger Button
+                            // 💬 Comment Pill
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .clickable { showCommentsSheet = true }
-                                    .padding(8.dp)
+                                    .padding(vertical = 4.dp, horizontal = 8.dp)
                                     .testTag("open_comments_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.ChatBubbleOutline,
                                     contentDescription = "Comments",
-                                    tint = TealAccent,
-                                    modifier = Modifier.size(24.dp)
+                                    tint = if (uiState.comments.isNotEmpty()) TealAccent else TextSecondary,
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = "Comments (${uiState.comments.size})",
-                                    color = TealAccent,
+                                    text = if (uiState.comments.isNotEmpty()) "${uiState.comments.size}" else "Comment",
+                                    color = if (uiState.comments.isNotEmpty()) TealAccent else TextSecondary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
 
-                            // AI Gemini Insights Pill
+                            // 🔗 Share Pill (Native OS share dialog: https://playdramaflix.com/{slug})
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clickable {
+                                        shareContent(context, content.title, content.slug)
+                                    }
+                                    .padding(vertical = 4.dp, horizontal = 8.dp)
+                                    .testTag("share_action_pill")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Share,
+                                    contentDescription = "Share",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "Share",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+
+                            // 🔖 Watchlist Toggle
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clickable { onToggleWatchlist() }
+                                    .padding(vertical = 4.dp, horizontal = 8.dp)
+                                    .testTag("watchlist_action_pill")
+                            ) {
+                                Icon(
+                                    imageVector = if (uiState.isInWatchlist) Icons.Default.BookmarkAdded else Icons.Outlined.BookmarkBorder,
+                                    contentDescription = "Watchlist",
+                                    tint = if (uiState.isInWatchlist) GoldVip else TextSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = if (uiState.isInWatchlist) "Saved" else "Save",
+                                    color = if (uiState.isInWatchlist) GoldVip else TextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+
+                            // 🤖 AI Gemini Insights Pill
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .clickable { onAiSummarize() }
-                                    .padding(8.dp)
+                                    .padding(vertical = 4.dp, horizontal = 8.dp)
                                     .testTag("ai_summarize_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AutoAwesome,
                                     contentDescription = "AI Recap",
-                                    tint = Color(0xFF64B5F6),
-                                    modifier = Modifier.size(24.dp)
+                                    tint = Color(0xFF818CF8),
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = "AI Recap",
-                                    color = Color(0xFF64B5F6),
+                                    text = "Recap",
+                                    color = Color(0xFF818CF8),
                                     fontSize = 11.sp
                                 )
                             }
@@ -609,13 +667,22 @@ fun PlayerScreen(
 }
 
 private fun shareContent(context: Context, title: String, slug: String) {
+    val cleanSlug = slug.ifBlank { "drama" }
     val shareIntent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, title)
         putExtra(
             Intent.EXTRA_TEXT,
-            "Watch '$title' in Bangla & Hindi Dubbed HD on PlayDramaFlix!\nhttps://playdramaflix.com/drama/$slug"
+            "Watch '$title' in Bangla & Hindi Dubbed HD on PlayDramaFlix!\nhttps://playdramaflix.com/$cleanSlug"
         )
     }
     context.startActivity(Intent.createChooser(shareIntent, "Share Drama with friends"))
+}
+
+private fun formatViewCount(views: Long): String {
+    return when {
+        views >= 1_000_000 -> String.format(java.util.Locale.US, "%.1fM", views / 1_000_000.0)
+        views >= 1_000 -> String.format(java.util.Locale.US, "%.1fK", views / 1_000.0)
+        else -> views.toString()
+    }
 }
