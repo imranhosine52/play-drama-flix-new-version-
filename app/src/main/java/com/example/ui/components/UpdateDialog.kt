@@ -508,17 +508,15 @@ fun AppUpdateDialog(
                             // "Update Now (Auto-Download & Install)" Action Button
                             Button(
                                 onClick = {
-                                    val url = versionInfo.targetDownloadUrl
-                                    if (url.endsWith(".apk", ignoreCase = true) || url.contains("apk", ignoreCase = true)) {
-                                        // In-app seamless auto-download & install
+                                    val url = versionInfo.targetDownloadUrl.trim()
+                                    if (url.isNotBlank()) {
                                         InAppUpdateManager.startInAppDownload(
                                             context,
                                             url,
                                             versionInfo.latestVersion
                                         )
                                     } else {
-                                        // Open external link
-                                        openUpdateLink(context, url)
+                                        Toast.makeText(context, "No download URL available", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 modifier = Modifier

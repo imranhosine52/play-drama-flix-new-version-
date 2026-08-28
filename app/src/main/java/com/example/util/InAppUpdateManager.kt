@@ -63,24 +63,43 @@ object InAppUpdateManager {
                     apkFile.delete()
                 }
 
-                val url = URL(downloadUrl)
-                val connection = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 15000
-                    readTimeout = 30000
-                    instanceFollowRedirects = true
-                    setRequestProperty("Accept-Encoding", "identity")
-                    connect()
+                var currentUrl = downloadUrl
+                var connection: HttpURLConnection? = null
+                var redirects = 0
+                while (redirects < 5) {
+                    val url = URL(currentUrl)
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 15000
+                        readTimeout = 30000
+                        instanceFollowRedirects = true
+                        setRequestProperty("Accept-Encoding", "identity")
+                        setRequestProperty("User-Agent", "Mozilla/5.0 (PlayDramaFlix App)")
+                        connect()
+                    }
+                    val code = conn.responseCode
+                    if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP || code == HttpURLConnection.HTTP_SEE_OTHER || code == 307 || code == 308) {
+                        val newLocation = conn.getHeaderField("Location")
+                        conn.disconnect()
+                        if (!newLocation.isNullOrBlank()) {
+                            currentUrl = newLocation
+                            redirects++
+                            continue
+                        }
+                    }
+                    connection = conn
+                    break
                 }
 
-                if (connection.responseCode !in 200..299) {
-                    throw IllegalStateException("Server returned HTTP ${connection.responseCode}: ${connection.responseMessage}")
+                val activeConnection = connection ?: throw IllegalStateException("Could not establish connection to $downloadUrl")
+                if (activeConnection.responseCode !in 200..299) {
+                    throw IllegalStateException("Server returned HTTP ${activeConnection.responseCode}: ${activeConnection.responseMessage}")
                 }
 
-                val contentLength = connection.contentLengthLong
+                val contentLength = activeConnection.contentLengthLong
                 val totalMb = if (contentLength > 0) contentLength / (1024f * 1024f) else 0f
 
-                val inputStream = connection.inputStream
+                val inputStream = activeConnection.inputStream
                 val outputStream = FileOutputStream(apkFile)
 
                 val buffer = ByteArray(8 * 1024)
