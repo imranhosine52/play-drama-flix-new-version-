@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Golden Crown Top Accent -->
+    <path
+        android:pathData="M38,36 L43,44 L54,34 L65,44 L70,36 L66,50 L42,50 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="38"
+                android:startY="34"
+                android:endX="70"
+                android:endY="50"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFFFD54F" />
+                <item android:offset="0.5" android:color="#FFFFB300" />
+                <item android:offset="1.0" android:color="#FFFFA000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Play Triangle with Teal Gradient -->
+    <path
+        android:pathData="M44,48 L70,62 L44,76 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="44"
+                android:startY="48"
+                android:endX="70"
+                android:endY="76"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF00D2FF" />
+                <item android:offset="0.6" android:color="#FF00F0FF" />
+                <item android:offset="1.0" android:color="#FF00BFA5" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
